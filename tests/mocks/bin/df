@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Mock df for isolated bootfs free-space threshold testing (df -Pk).
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'df %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+if [[ "${MOCK_DF_FAIL:-0}" -eq 1 ]]; then
+  printf 'df: simulated failure\n' >&2
+  exit 1
+fi
+
+avail_kb="${MOCK_DF_AVAIL_KB:-65536}"
+target="/"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -*) ;;
+    *)
+      target="$1"
+      ;;
+  esac
+  shift
+done
+
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+printf '/dev/mockboot 524288 131072 %s 25%% %s\n' "$avail_kb" "$target"
+exit 0

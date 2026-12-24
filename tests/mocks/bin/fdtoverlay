@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Mock fdtoverlay for isolated offline overlay apply verification.
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'fdtoverlay %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+if [[ "${MOCK_FDTOVERLAY_FAIL:-0}" -eq 1 ]]; then
+  printf 'fdtoverlay: simulated overlay apply failure\n' >&2
+  exit 1
+fi
+
+in_dtb=""
+out_dtb=""
+dtbo_file=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -i)
+      if [[ $# -ge 2 ]]; then
+        in_dtb="$2"
+        shift
+      fi
+      ;;
+    -o)
+      if [[ $# -ge 2 ]]; then
+        out_dtb="$2"
+        shift
+      fi
+      ;;
+    *)
+      dtbo_file="$1"
+      ;;
+  esac
+  shift
+done
+
+if [[ -z "$in_dtb" ]] || [[ ! -f "$in_dtb" ]]; then
+  printf 'fdtoverlay: missing base dtb: %s\n' "$in_dtb" >&2
+  exit 1
+fi
+
+if [[ -z "$dtbo_file" ]] || [[ ! -f "$dtbo_file" ]]; then
+  printf 'fdtoverlay: missing dtbo: %s\n' "$dtbo_file" >&2
+  exit 1
+fi
+
+if [[ -n "$out_dtb" ]]; then
+  printf 'MOCK_MERGED_DTB\n' >"$out_dtb"
+fi
+
+exit 0

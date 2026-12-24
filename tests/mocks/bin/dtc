@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Mock dtc for isolated Device Tree Overlay compilation testing.
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'dtc %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+if [[ "${MOCK_DTC_FAIL:-0}" -eq 1 ]]; then
+  printf 'dtc: simulated compilation failure\n' >&2
+  exit 1
+fi
+
+out_file=""
+in_file=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o)
+      if [[ $# -ge 2 ]]; then
+        out_file="$2"
+        shift
+      fi
+      ;;
+    -I | -O)
+      shift
+      ;;
+    -@ | -q) ;;
+    *)
+      in_file="$1"
+      ;;
+  esac
+  shift
+done
+
+if [[ -z "$in_file" ]] || [[ ! -f "$in_file" ]]; then
+  printf 'dtc: missing input dts: %s\n' "$in_file" >&2
+  exit 1
+fi
+
+if [[ -z "$out_file" ]]; then
+  printf 'dtc: missing output path\n' >&2
+  exit 1
+fi
+
+if [[ "${MOCK_DTC_EMPTY_OUT:-0}" -eq 1 ]]; then
+  : >"$out_file"
+  exit 0
+fi
+
+printf 'MOCK_DTBO_BINARY_PAYLOAD\n' >"$out_file"
+exit 0

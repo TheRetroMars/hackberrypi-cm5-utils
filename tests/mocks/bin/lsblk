@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# Mock lsblk for isolated PKNAME recursion and LABEL testing.
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'lsblk %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+cols=""
+dev=""
+has_d_flag=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -dno | -do)
+      has_d_flag=1
+      if [[ $# -ge 2 ]]; then
+        cols="$2"
+        shift
+      fi
+      ;;
+    -no | -o)
+      if [[ $# -ge 2 ]]; then
+        cols="$2"
+        shift
+      fi
+      ;;
+    -d)
+      has_d_flag=1
+      ;;
+    -n | -r) ;;
+    *)
+      dev="$1"
+      ;;
+  esac
+  shift
+done
+
+if [[ -z "$dev" ]] || [[ "$dev" != /dev/* ]]; then
+  printf 'lsblk: %s: not a block device\n' "$dev" >&2
+  exit 32
+fi
+
+if [[ -n "${MOCK_LSBLK_FAIL_ON:-}" ]] && [[ "$dev" == "$MOCK_LSBLK_FAIL_ON" ]]; then
+  exit 1
+fi
+
+lookup_map() {
+  local map_str="$1"
+  local target_key="$2"
+  local pair
+  local k
+  local v
+  local IFS=';'
+
+  for pair in $map_str; do
+    k="${pair%%=*}"
+    v="${pair#*=}"
+    if [[ "$k" == "$target_key" ]]; then
+      printf '%s\n' "$v"
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_valid_top_disk() {
+  local target_dev="$1"
+  local short_dev="${target_dev#/dev/}"
+  local pair
+  local v
+  local d
+  local IFS=';'
+
+  for pair in ${MOCK_LSBLK_PKNAME_MAP:-}; do
+    v="${pair#*=}"
+    if [[ "$v" == "$short_dev" ]] || [[ "$v" == "$target_dev" ]]; then
+      return 0
+    fi
+  done
+
+  for d in ${MOCK_LSBLK_VALID_DISKS:-}; do
+    if [[ "$d" == "$short_dev" ]] || [[ "$d" == "$target_dev" ]]; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+print_child_pknames() {
+  local target_dev="$1"
+  local short_dev="${target_dev#/dev/}"
+  local pair
+  local v
+  local matched=0
+  local IFS=';'
+
+  for pair in ${MOCK_LSBLK_PKNAME_MAP:-}; do
+    v="${pair#*=}"
+    if [[ "$v" == "$short_dev" ]] || [[ "$v" == "$target_dev" ]]; then
+      if [[ "$matched" -eq 0 ]]; then
+        printf '\n'
+        matched=1
+      fi
+      printf '%s\n' "$v"
+    fi
+  done
+}
+
+if [[ "$cols" == "PKNAME" ]]; then
+  if val=$(lookup_map "${MOCK_LSBLK_PKNAME_MAP:-}" "$dev"); then
+    printf '%s\n' "$val"
+  elif is_valid_top_disk "$dev"; then
+    printf '\n'
+    if [[ "$has_d_flag" -eq 0 ]]; then
+      print_child_pknames "$dev"
+    fi
+  else
+    printf 'lsblk: %s: not a block device\n' "$dev" >&2
+    exit 32
+  fi
+  exit 0
+fi
+
+if [[ "$cols" == "LABEL" ]]; then
+  if val=$(lookup_map "${MOCK_LSBLK_LABEL_MAP:-}" "$dev"); then
+    printf '%s\n' "$val"
+  else
+    printf '\n'
+  fi
+  exit 0
+fi
+
+exit 0

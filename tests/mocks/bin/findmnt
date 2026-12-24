@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Mock findmnt for isolated testing.
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'findmnt %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+if [[ "${MOCK_FINDMNT_FAIL:-0}" -eq 1 ]]; then
+  exit 1
+fi
+
+has_m_flag=0
+has_t_flag=0
+has_r_flag=0
+cols=""
+target=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -M)
+      has_m_flag=1
+      if [[ $# -ge 2 ]] && [[ "$2" != -* ]]; then
+        target="$2"
+        shift
+      fi
+      ;;
+    -T)
+      has_t_flag=1
+      if [[ $# -ge 2 ]] && [[ "$2" != -* ]]; then
+        target="$2"
+        shift
+      fi
+      ;;
+    -r | -rn | -rno)
+      has_r_flag=1
+      if [[ "$1" == "-rno" ]] && [[ $# -ge 2 ]]; then
+        cols="$2"
+        shift
+      fi
+      ;;
+    -no | -o)
+      if [[ $# -ge 2 ]]; then
+        cols="$2"
+        shift
+      fi
+      ;;
+    -n) ;;
+    *)
+      target="$1"
+      ;;
+  esac
+  shift
+done
+
+if [[ "$has_m_flag" -eq 1 ]] && [[ -z "$cols" ]]; then
+  if [[ "$target" == "/boot/firmware" ]]; then
+    if [[ "${MOCK_FINDMNT_BOOTFW_PRESENT:-1}" -eq 1 ]]; then
+      exit 0
+    fi
+    exit 1
+  fi
+  exit 1
+fi
+
+if [[ "$cols" == "SOURCE" ]] && [[ "$target" == "/" ]]; then
+  printf '%s\n' "${MOCK_FINDMNT_ROOT_SRC:-/dev/nvme0n1p2}"
+  exit 0
+fi
+
+if [[ "$cols" == "SOURCE" ]] && [[ "$target" == "/boot/firmware" ]]; then
+  if [[ "${MOCK_FINDMNT_BOOTFW_PRESENT:-1}" -eq 1 ]]; then
+    printf '%s\n' "${MOCK_FINDMNT_BOOTFW_SRC:-/dev/nvme0n1p1}"
+    exit 0
+  fi
+  exit 1
+fi
+
+if [[ "$has_r_flag" -eq 1 ]] && [[ "$cols" == "TARGET,SOURCE,FSTYPE,OPTIONS" ]]; then
+  if [[ -n "${MOCK_FINDMNT_SCAN_FILE:-}" ]] && [[ -f "$MOCK_FINDMNT_SCAN_FILE" ]]; then
+    cat "$MOCK_FINDMNT_SCAN_FILE"
+  fi
+  exit 0
+fi
+
+if [[ "$cols" == "SOURCE,FSTYPE,OPTIONS" ]] && [[ "$has_t_flag" -eq 1 || "$has_m_flag" -eq 1 ]]; then
+  if [[ "$target" == "/" ]]; then
+    printf '%s ext4 rw,relatime\n' "${MOCK_FINDMNT_ROOT_SRC:-/dev/nvme0n1p2}"
+    exit 0
+  fi
+  if [[ "$target" == "/boot/firmware" ]]; then
+    if [[ "${MOCK_FINDMNT_BOOTFW_PRESENT:-1}" -eq 1 ]]; then
+      printf '%s vfat rw,relatime\n' "${MOCK_FINDMNT_BOOTFW_SRC:-/dev/nvme0n1p1}"
+      exit 0
+    fi
+    exit 1
+  fi
+  if [[ -n "${MOCK_FINDMNT_TARGET_MAP_FILE:-}" ]] && [[ -f "$MOCK_FINDMNT_TARGET_MAP_FILE" ]]; then
+    line=""
+    while IFS= read -r line; do
+      key="${line%%|*}"
+      val="${line#*|}"
+      if [[ "$key" == "$target" ]]; then
+        printf '%s\n' "$val"
+        exit 0
+      fi
+    done <"$MOCK_FINDMNT_TARGET_MAP_FILE"
+  fi
+  exit 1
+fi
+
+exit 1

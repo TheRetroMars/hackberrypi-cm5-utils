@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2712", "raspberrypi,5-compute-module";
+
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			i2c_gpio: i2c-gpio {
+				compatible = "i2c-gpio";
+				/* GPIO 10/11 are free in 18-bit (RGB666) DPI mode; flag 6 = GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN */
+				gpios = <&rp1_gpio 10 6>,
+					<&rp1_gpio 11 6>;
+				i2c-gpio,delay-us = <4>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				touch: touchscreen@48 {
+					compatible = "edt,edt-ft5406";
+					reg = <0x48>;
+					pinctrl-names = "default";
+					pinctrl-0 = <&touch_int_pin>;
+					interrupt-parent = <&rp1_gpio>;
+					/* 2 = IRQ_TYPE_EDGE_FALLING */
+					interrupts = <27 2>;
+					touchscreen-size-x = <720>;
+					touchscreen-size-y = <720>;
+				};
+
+				fuel_gauge: battery@36 {
+					compatible = "hackberrypi,max17048-battery";
+					reg = <0x36>;
+					/* 5000mAh = 5,000,000uAh; 18.5Wh = 18,500,000uWh */
+					charge-full-design-microamp-hours = <5000000>;
+					energy-full-design-microwatt-hours = <18500000>;
+					/* ALRT pin is not connected to a CM5 GPIO */
+				};
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&dpi>;
+		__overlay__ {
+			status = "okay";
+			pinctrl-names = "default";
+			pinctrl-0 = <&dpi_18bit_cpadhi_gpio0>;
+			port {
+				dpi_out: endpoint {
+					remote-endpoint = <&panel_in>;
+				};
+			};
+		};
+	};
+
+	fragment@2 {
+		target-path = "/";
+		__overlay__ {
+			panel: panel {
+				compatible = "panel-dpi";
+				/* Physical 4-inch square active area is ~72x72mm; 144x144mm preserves 1:1 ratio and HiDPI scaling */
+				width-mm = <144>;
+				height-mm = <144>;
+				/* 0x1024 = MEDIA_BUS_FMT_BGR666_1X24_CPADHI */
+				bus-format = <0x1024>;
+
+				timing: panel-timing {
+					clock-frequency = <36832000>;
+					hactive = <720>;
+					hfront-porch = <44>;
+					hsync-len = <2>;
+					hback-porch = <46>;
+					hsync-active = <1>;
+					vactive = <720>;
+					vfront-porch = <16>;
+					vsync-len = <2>;
+					vback-porch = <18>;
+					vsync-active = <1>;
+					de-active = <1>;
+					pixelclk-active = <1>;
+				};
+
+				port {
+					panel_in: endpoint {
+						remote-endpoint = <&dpi_out>;
+					};
+				};
+			};
+		};
+	};
+
+	fragment@3 {
+		target = <&rp1_gpio>;
+		__overlay__ {
+			touch_int_pin: gpio27 {
+				function = "gpio";
+				pins = "gpio27";
+				bias-pull-up;
+			};
+		};
+	};
+};

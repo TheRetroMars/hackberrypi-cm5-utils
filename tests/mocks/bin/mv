@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Mock mv supporting mid-write failure injection while delegating normal moves.
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'mv %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+if [[ -n "${MOCK_MV_FAIL_PATTERN:-}" ]]; then
+  local_arg=""
+  for local_arg in "$@"; do
+    if [[ "$local_arg" == *"$MOCK_MV_FAIL_PATTERN"* ]]; then
+      printf 'mv: simulated mid-write failure for %s\n' "$local_arg" >&2
+      exit 1
+    fi
+  done
+fi
+
+PATH="/usr/bin:/bin" command mv "$@"

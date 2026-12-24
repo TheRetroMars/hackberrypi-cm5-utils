@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Mock sync for isolated testing.
+
+if [[ -n "${TEST_MOCK_LOG:-}" ]]; then
+  printf 'sync %s\n' "$*" >>"$TEST_MOCK_LOG"
+fi
+
+if [[ "${MOCK_SYNC_FAIL:-0}" -eq 1 ]]; then
+  printf 'sync: simulated failure\n' >&2
+  exit 1
+fi
+
+exit 0
